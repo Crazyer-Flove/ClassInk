@@ -1448,12 +1448,12 @@ namespace ClassInk {
     ((ToolIcon)tool.Value.Content).InvalidateVisual();
    }
    pageNumber.Text=(pageIndex+1)+"/"+pages.Count;
-   pageButton.ToolTip="第 "+(pageIndex+1)+" / "+pages.Count+" 页 · Alt+PageUp / PageDown 翻页";
+   pageButton.ToolTip="第 "+(pageIndex+1)+" / "+pages.Count+" 页 · Ctrl+Alt+PageUp / PageDown 翻页";
    bool hidden=board.AnnotationsHidden;
    visibilityButton.Content=new ToolIcon(hidden?"eyeoff":"eye");
    visibilityButton.Foreground=hidden?ActiveInk:UiInk;
    visibilityButton.Background=hidden?ActiveFill:Brushes.Transparent;
-   visibilityButton.ToolTip=(hidden?"恢复板书":"隐藏板书")+" · Alt+H";
+   visibilityButton.ToolTip=(hidden?"恢复板书":"隐藏板书")+" · Ctrl+Alt+H";
    saved=MatchesSavedLesson(serialized);
    orb.ToolTip=(hidden?"● 板书已隐藏":board.Tool=="mouse"?"● 鼠标穿透 · 操作下层软件":"● 标注中 · Esc 返回鼠标")+(saved?"":"  · 未保存");
    ReportToolChange();
