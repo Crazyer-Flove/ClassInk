@@ -36,12 +36,5 @@ jobs:
           }
           gh release upload v1.8.2 ./dist/ClassInk.exe --clobber --repo $env:GITHUB_REPOSITORY
           if ($LASTEXITCODE -ne 0) { throw 'Release upload failed' }
-      - name: Build macOS release asset
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh workflow run macos.yml --ref main --field tag=v1.8.2 --repo $env:GITHUB_REPOSITORY
-          if ($LASTEXITCODE -ne 0) { throw 'macOS workflow dispatch failed' }
 
 
