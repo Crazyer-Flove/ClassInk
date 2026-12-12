@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
@@ -10,12 +10,13 @@ using System.Windows.Media.Imaging;
 using Microsoft.Win32;
 namespace ClassInk {
  public sealed class CodeBlockWindow : Window {
+  static readonly string DraftPath=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"ClassInk","code-block.txt");
   bool light,composing;
   readonly TextBox editor=new TextBox{AcceptsReturn=true,AcceptsTab=true,FontFamily=new FontFamily("Consolas"),FontSize=16,HorizontalScrollBarVisibility=ScrollBarVisibility.Auto,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,TextWrapping=TextWrapping.NoWrap,Padding=new Thickness(12),BorderThickness=new Thickness(0),Text="#include <bits/stdc++.h>\nusing namespace std;\nint main(){\n\n\n}"};
   readonly ComboBox language=new ComboBox{Width=150,Margin=new Thickness(0,0,12,0)};
   readonly TextBlock code=new TextBlock{FontFamily=new FontFamily("Consolas"),FontSize=16,Foreground=Brushes.White};
   readonly Border card=new Border{Background=new SolidColorBrush(Color.FromRgb(24,30,42)),Padding=new Thickness(24),CornerRadius=new CornerRadius(12),HorizontalAlignment=HorizontalAlignment.Left,VerticalAlignment=VerticalAlignment.Top};
-  readonly System.Windows.Threading.DispatcherTimer refresh=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromMilliseconds(180)};
+  readonly System.Windows.Threading.DispatcherTimer refresh=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromMilliseconds(260)};
   static Brush ColorBrush(string value){return (Brush)new BrushConverter().ConvertFromString(value);}
   public CodeBlockWindow(){
    Title="课堂笔 · 代码块";Width=960;Height=640;MinWidth=640;MinHeight=420;WindowStartupLocation=WindowStartupLocation.CenterScreen;Background=ColorBrush("#181E2A");
@@ -36,8 +37,11 @@ namespace ClassInk {
    System.Windows.Input.TextCompositionManager.AddPreviewTextInputUpdateHandler(editor,(s,e)=>{composing=true;editor.Foreground=code.Foreground;code.Opacity=0;});
    System.Windows.Input.TextCompositionManager.AddPreviewTextInputHandler(editor,(s,e)=>{composing=false;Dispatcher.BeginInvoke(new Action(()=>{Highlight();editor.Foreground=Brushes.Transparent;code.Opacity=1;}));});
    editor.LostKeyboardFocus+=(s,e)=>{composing=false;Highlight();editor.Foreground=Brushes.Transparent;code.Opacity=1;};
-   editor.TextChanged+=(s,e)=>{if(!composing)Highlight();};language.SelectionChanged+=(s,e)=>Highlight();refresh.Tick+=(s,e)=>{refresh.Stop();Highlight();};Closed+=(s,e)=>refresh.Stop();Highlight();
+   editor.TextChanged+=(s,e)=>{if(!composing){SaveDraft();refresh.Stop();refresh.Start();}};language.SelectionChanged+=(s,e)=>Highlight();refresh.Tick+=(s,e)=>{refresh.Stop();Highlight();};Closed+=(s,e)=>refresh.Stop();
+   RestoreDraft();Highlight();
   }
+  void RestoreDraft(){try{if(File.Exists(DraftPath))editor.Text=File.ReadAllText(DraftPath,System.Text.Encoding.UTF8);}catch{}}
+  void SaveDraft(){try{Directory.CreateDirectory(Path.GetDirectoryName(DraftPath));File.WriteAllText(DraftPath,editor.Text,new System.Text.UTF8Encoding(true));}catch{}}
   public void Highlight(){
    string text=editor.Text.Replace("\t","    ");code.Inlines.Clear();string lang=(string)language.SelectedItem;
    if(lang=="纯文本"){code.Inlines.Add(new Run(text));return;}

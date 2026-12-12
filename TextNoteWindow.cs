@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Text;
 using System.Windows;
@@ -9,6 +9,8 @@ using System.Windows.Media.Imaging;
 using Microsoft.Win32;
 namespace ClassInk {
  public sealed class TextNoteWindow : Window {
+  static readonly string DraftPath=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"ClassInk","text-note.rtf");
+  bool restoring;
   readonly RichTextBox editor=new RichTextBox{AcceptsTab=true,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,BorderThickness=new Thickness(0),Padding=new Thickness(18),FontFamily=new FontFamily("Microsoft YaHei UI"),FontSize=18};
   string path;
   TextRange All {get{return new TextRange(editor.Document.ContentStart,editor.Document.ContentEnd);}}
@@ -25,7 +27,16 @@ namespace ClassInk {
    bar.Children.Add(ActionButton("左对齐",()=>Align(TextAlignment.Left)));bar.Children.Add(ActionButton("居中",()=>Align(TextAlignment.Center)));bar.Children.Add(ActionButton("右对齐",()=>Align(TextAlignment.Right)));
    var note=new TextBlock{Text="Ctrl + 滚轮缩放显示  ·  TXT 纯文本 / RTF 保留格式",FontSize=11,Foreground=Brushes.SlateGray,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,8)};DockPanel.SetDock(note,Dock.Bottom);root.Children.Add(note);
    editor.Document=new FlowDocument{PagePadding=new Thickness(0),FontFamily=new FontFamily("Microsoft YaHei UI"),FontSize=18};var style=new Style(typeof(Paragraph));style.Setters.Add(new Setter(Block.MarginProperty,new Thickness(0,0,0,10)));editor.Document.Resources.Add(typeof(Paragraph),style);root.Children.Add(editor);EditorChrome.EnableTextZoom(this,editor);
-   Loaded+=(s,e)=>editor.Focus();
+   editor.TextChanged+=(s,e)=>{if(!restoring)SaveDraft();};
+   Loaded+=(s,e)=>{RestoreDraft();editor.Focus();};
+  }
+  void RestoreDraft(){
+   try{if(!File.Exists(DraftPath))return;restoring=true;using(var file=File.OpenRead(DraftPath))All.Load(file,DataFormats.Rtf);}
+   catch{try{File.Delete(DraftPath);}catch{}}
+   finally{restoring=false;}
+  }
+  void SaveDraft(){
+   try{Directory.CreateDirectory(Path.GetDirectoryName(DraftPath));string temp=DraftPath+".tmp";using(var file=File.Create(temp))All.Save(file,DataFormats.Rtf);if(File.Exists(DraftPath))File.Delete(DraftPath);File.Move(temp,DraftPath);}catch{}
   }
   void Align(TextAlignment alignment){editor.Selection.ApplyPropertyValue(Paragraph.TextAlignmentProperty,alignment);editor.Focus();}
   void Open(){

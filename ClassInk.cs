@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Linq;
 using System.Collections.Generic;
@@ -19,8 +19,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("课堂笔 ClassInk")]
 [assembly: System.Reflection.AssemblyProduct("ClassInk")]
-[assembly: System.Reflection.AssemblyVersion("1.7.1.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.7.1.0")]
+[assembly: System.Reflection.AssemblyVersion("1.8.2.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.8.2.0")]
 
 namespace ClassInk {
  public sealed class ToolIcon : FrameworkElement {
@@ -114,6 +114,7 @@ namespace ClassInk {
   static readonly Brush inner=Glow(120,220,248,180);
   Point point;
   bool visible;
+  public double Scale=1;
   const double CycleSeconds=1.05;
 
   public LaserRipples(){
@@ -147,7 +148,8 @@ namespace ClassInk {
   protected override void OnRender(DrawingContext dc){
    if(!visible)return;
    double phase=pulseClock.Elapsed.TotalSeconds%CycleSeconds/CycleSeconds;
-   double radius=26+37*(1-Math.Pow(1-phase,1.65));
+   double radius=(26+37*(1-Math.Pow(1-phase,1.65)))*Scale;
+   dc.PushTransform(new ScaleTransform(Scale,Scale,point.X,point.Y));
    dc.DrawEllipse(ambient,null,point,34,34);
    dc.PushOpacity(1-phase*0.87);
    dc.DrawEllipse(halo,null,point,radius,radius);
@@ -155,6 +157,7 @@ namespace ClassInk {
    dc.DrawEllipse(inner,null,point,13,13);
    dc.DrawEllipse(Brushes.Red,null,point,9.5,9.5);
    dc.DrawEllipse(Brushes.MistyRose,null,point,3.6,3.6);
+   dc.Pop();
   }
  }
  sealed class MouseInkStroke {
@@ -189,6 +192,7 @@ namespace ClassInk {
  public sealed class Board : Window {
   public InkCanvas Ink = new InkCanvas();
   readonly LaserRipples laser=new LaserRipples();
+  public Action<string> SetToolChanged;
   public string Tool="pen";
   public Color Color=Colors.Coral;
   public double Size=4;
@@ -237,7 +241,7 @@ namespace ClassInk {
    };
    Ink.StrokeCollected+=(s,e)=>Dispatcher.BeginInvoke(new Action(()=>Changed()));
    Ink.StrokeErased+=(s,e)=>Dispatcher.BeginInvoke(new Action(()=>Changed()));
-   PreviewKeyDown+=(s,e)=>{if(editor!=null){if(e.Key==Key.Escape){FinishText(false);e.Handled=true;}else if(e.Key==Key.Enter&&(Keyboard.Modifiers&ModifierKeys.Control)!=0){FinishText(true,true);e.Handled=true;}return;} if(e.Key==Key.Escape) { SetTool("mouse"); Changed(); } };
+   PreviewKeyDown+=(s,e)=>{if(editor!=null){if(e.Key==Key.Escape){FinishText(false);SetTool("mouse");Changed();e.Handled=true;}else if(e.Key==Key.Enter&&(Keyboard.Modifiers&ModifierKeys.Control)!=0){FinishText(true,true);e.Handled=true;}return;} if(e.Key==Key.Escape) { SetTool("mouse"); Changed(); } };
    ApplyPen();
   }
   public void ApplyPen() { Ink.DefaultDrawingAttributes=new DrawingAttributes { Color=Color, Width=Size, Height=Size, FitToCurve=true, IsHighlighter=Tool=="highlight" }; }
@@ -245,7 +249,7 @@ namespace ClassInk {
    if(mouseInk!=null)FinishMouseInk();
    if(Tool=="laser"&&tool!="laser")laser.Clear();
    FinishText();
-   Tool=tool; ApplyPen();
+   Tool=tool;if(SetToolChanged!=null)SetToolChanged(tool); ApplyPen();
    if(tool!="mouse")SetAnnotationsHidden(false);
    Ink.EditingMode=tool=="pen"||tool=="highlight"?InkCanvasEditingMode.Ink:tool=="erase"?InkCanvasEditingMode.EraseByStroke:tool=="select"?InkCanvasEditingMode.Select:InkCanvasEditingMode.None;
    var h=new WindowInteropHelper(this).Handle;
@@ -344,6 +348,7 @@ namespace ClassInk {
   readonly BitmapSource screenshot;
   readonly InkCanvas canvas=new InkCanvas();
   readonly Canvas overlay=new Canvas{IsHitTestVisible=false};
+  readonly LaserRipples zoomLaser=new LaserRipples{Scale=0.58};
   readonly System.Windows.Shapes.Rectangle selection=new System.Windows.Shapes.Rectangle{Stroke=Brushes.DeepSkyBlue,StrokeThickness=2,Fill=new SolidColorBrush(Color.FromArgb(30,30,160,255))};
   readonly MatrixTransform transform=new MatrixTransform();
   readonly bool crop;
@@ -355,17 +360,20 @@ namespace ClassInk {
   Point targetOffset, fromOffset;
   readonly System.Diagnostics.Stopwatch zoomClock=new System.Diagnostics.Stopwatch();
   readonly System.Windows.Threading.DispatcherTimer zoomTimer=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromMilliseconds(16)};
+  readonly System.Windows.Threading.DispatcherTimer zoomLaserIdle=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromSeconds(5)};
+  Grid zoomViewport;
+  bool zoomLaserMode;
   public BitmapSource Result {get;private set;}
   public ScreenView(BitmapSource screenshot,Board board,bool crop,bool local=false,int lensSize=2){
    this.screenshot=screenshot;this.crop=crop;
    Left=board.Left;Top=board.Top;Width=board.Width;Height=board.Height;
    WindowStyle=WindowStyle.None;ResizeMode=ResizeMode.NoResize;Topmost=true;ShowInTaskbar=false;Background=Brushes.Black;
    if(local){BuildLens(lensSize);return;}
-   var viewport=new Grid{ClipToBounds=true,Background=Brushes.Transparent};Content=viewport;
+   var viewport=new Grid{ClipToBounds=true,Background=Brushes.Transparent};zoomViewport=viewport;Content=viewport;
    canvas.Background=new ImageBrush(screenshot){Stretch=Stretch.Fill};canvas.RenderTransform=transform;
    canvas.DefaultDrawingAttributes=board.Ink.DefaultDrawingAttributes.Clone();canvas.DefaultDrawingAttributes.IsHighlighter=false;
    canvas.EditingMode=crop?InkCanvasEditingMode.None:InkCanvasEditingMode.Ink;
-   viewport.Children.Add(canvas);viewport.Children.Add(overlay);overlay.Children.Add(selection);selection.Visibility=Visibility.Collapsed;
+   viewport.Children.Add(canvas);viewport.Children.Add(overlay);viewport.Children.Add(zoomLaser);overlay.Children.Add(selection);selection.Visibility=Visibility.Collapsed;
    var tip=new Border{Background=new SolidColorBrush(Color.FromArgb(229,24,33,49)),CornerRadius=new CornerRadius(8),Padding=new Thickness(12,8,12,8),Margin=new Thickness(16),HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Top,IsHitTestVisible=false};
    tip.Child=new TextBlock{Foreground=Brushes.White,Text=crop?"拖动框选截图并贴到板书 · Esc 取消":"滚轮缩放 · 右键 / 中键拖动平移 · 空格+左键平移 · 左键写画 · B 蓝 / R 红 / G 绿 · E 清除 · Esc 退出"};viewport.Children.Add(tip);
    zoomTimer.Tick+=(s,e)=>{
@@ -377,9 +385,13 @@ namespace ClassInk {
     if(progress>=1)zoomTimer.Stop();
    };
    Closed+=(s,e)=>zoomTimer.Stop();
-   Loaded+=(s,e)=>{Activate();if(!crop)ZoomAt(Mouse.GetPosition(viewport),2);};
+   zoomLaserIdle.Tick+=(s,e)=>SetZoomLaser(true);
+   Closed+=(s,e)=>zoomLaserIdle.Stop();
+   Loaded+=(s,e)=>{Activate();if(!crop){ZoomAt(Mouse.GetPosition(viewport),2);SetZoomLaser(false);ResetZoomLaserIdle();}};
    PreviewKeyDown+=(s,e)=>{
-    if(e.Key==Key.Escape){Close();e.Handled=true;}
+    if(e.Key==Key.Escape){Close();ActivateDeskMouse();e.Handled=true;}
+    else if(!crop&&e.Key==Key.L){SetZoomLaser(true);e.Handled=true;}
+    else if(!crop&&e.Key==Key.P){SetZoomLaser(false);ResetZoomLaserIdle();e.Handled=true;}
     else if(!crop&&e.Key==Key.Z&&(Keyboard.Modifiers&ModifierKeys.Control)!=0&&canvas.Strokes.Count>0){canvas.Strokes.RemoveAt(canvas.Strokes.Count-1);e.Handled=true;}
     else if(!crop&&Keyboard.Modifiers==ModifierKeys.None){
      switch(e.Key){
@@ -394,6 +406,7 @@ namespace ClassInk {
    };
    viewport.PreviewMouseWheel+=(s,e)=>{if(!crop&&!dragging&&Mouse.LeftButton!=MouseButtonState.Pressed){ZoomAt(e.GetPosition(viewport),targetScale*Math.Pow(1.25,e.Delta/120.0));e.Handled=true;}};
    viewport.PreviewMouseDown+=(s,e)=>{
+    if(zoomLaserMode&&e.ChangedButton==MouseButton.Left){zoomLaser.Click(e.GetPosition(viewport));e.Handled=true;return;}
     zoomTimer.Stop();targetScale=scale;
     bool pan=crop?e.ChangedButton==MouseButton.Left:e.ChangedButton==MouseButton.Right||e.ChangedButton==MouseButton.Middle||(e.ChangedButton==MouseButton.Left&&Keyboard.IsKeyDown(Key.Space));
     if(!pan||dragging)return;
@@ -408,6 +421,7 @@ namespace ClassInk {
     canvas.EditingMode=crop?InkCanvasEditingMode.None:InkCanvasEditingMode.Ink;
    };
    viewport.PreviewMouseMove+=(s,e)=>{
+    if(zoomLaserMode)zoomLaser.Move(e.GetPosition(viewport));else if(!crop)ResetZoomLaserIdle();
     if(!dragging)return;
     Point point=e.GetPosition(viewport);
     if(crop){var rect=Region(point);Canvas.SetLeft(selection,rect.X);Canvas.SetTop(selection,rect.Y);selection.Width=rect.Width;selection.Height=rect.Height;selection.Visibility=Visibility.Visible;}
@@ -426,6 +440,14 @@ namespace ClassInk {
     var bitmap=new CroppedBitmap(screenshot,new Int32Rect(x,y,right-x,bottom-y));bitmap.Freeze();Result=bitmap;Close();
    };
   }
+  void SetZoomLaser(bool enabled){
+   if(crop||zoomViewport==null)return;
+   zoomLaserMode=enabled;canvas.EditingMode=enabled||dragging?InkCanvasEditingMode.None:InkCanvasEditingMode.Ink;
+   if(!enabled)zoomLaser.End();else zoomLaser.Move(Mouse.GetPosition(zoomViewport));
+   zoomLaserIdle.Stop();if(!enabled)zoomLaserIdle.Start();
+  }
+  void ResetZoomLaserIdle(){if(crop||zoomLaserMode)return;zoomLaserIdle.Stop();zoomLaserIdle.Start();}
+  void ActivateDeskMouse(){if(Application.Current!=null)foreach(Window owner in Application.Current.Windows){var desk=owner as Desk;if(desk!=null){desk.ActivateTool("mouse");break;}}}
   void BuildLens(int preset){
    var root=new Grid{Background=Brushes.Black,ClipToBounds=true,Focusable=true};Content=root;
    root.Children.Add(new Image{Source=screenshot,Stretch=Stretch.Fill});
@@ -461,7 +483,7 @@ namespace ClassInk {
    root.MouseMove+=(s,e)=>{if(!pinned){anchor=e.GetPosition(root);update();}};
    root.MouseLeftButtonDown+=(s,e)=>{root.Focus();pinned=!pinned;update();e.Handled=true;};
    AddHandler(Mouse.PreviewMouseWheelEvent,new MouseWheelEventHandler((s,e)=>{factor=Math.Max(1.25,Math.Min(8,factor*Math.Pow(1.2,e.Delta/120.0)));update();e.Handled=true;}),true);
-   SizeChanged+=(s,e)=>update();PreviewKeyDown+=(s,e)=>{if(e.Key==Key.Escape){Close();e.Handled=true;}else if(e.Key==Key.Left||e.Key==Key.Right){preset=(preset+(e.Key==Key.Left?4:1))%5;update();e.Handled=true;}else if((e.Key>=Key.D1&&e.Key<=Key.D5)||(e.Key>=Key.NumPad1&&e.Key<=Key.NumPad5)){preset=e.Key>=Key.NumPad1?(int)e.Key-(int)Key.NumPad1:(int)e.Key-(int)Key.D1;update();e.Handled=true;}};
+   SizeChanged+=(s,e)=>update();PreviewKeyDown+=(s,e)=>{if(e.Key==Key.Escape){Close();ActivateDeskMouse();e.Handled=true;}else if(e.Key==Key.Left||e.Key==Key.Right){preset=(preset+(e.Key==Key.Left?4:1))%5;update();e.Handled=true;}else if((e.Key>=Key.D1&&e.Key<=Key.D5)||(e.Key>=Key.NumPad1&&e.Key<=Key.NumPad5)){preset=e.Key>=Key.NumPad1?(int)e.Key-(int)Key.NumPad1:(int)e.Key-(int)Key.D1;update();e.Handled=true;}};
   }
   Rect Region(Point end){return new Rect(start,new Point(Math.Max(0,Math.Min(ActualWidth,end.X)),Math.Max(0,Math.Min(ActualHeight,end.Y))));}
   void ZoomAt(Point anchor,double requested){
@@ -750,34 +772,33 @@ namespace ClassInk {
    OpenFlyout(anchor,settings);
   }
   sealed class Shortcut {
-   public uint Key;public string Label,Description;public Action Run;
-   public Shortcut(uint key,string label,string description,Action run){Key=key;Label=label;Description=description;Run=run;}
+   public uint Key,Modifiers;public string Label,Description;public Action Run;
+   public Shortcut(uint modifiers,uint key,string label,string description,Action run){Modifiers=modifiers;Key=key;Label=label;Description=description;Run=run;}
   }
   Shortcut[] shortcuts;
   readonly HashSet<int> registeredShortcuts=new HashSet<int>();
   Shortcut[] CreateShortcuts(){return new[]{
-   new Shortcut(0x44,"D","鼠标 / 画笔",()=>ActivateTool(board.Tool=="mouse"?"pen":"mouse")),
-   new Shortcut(0x48,"H","隐藏 / 恢复板书",ToggleAnnotations),
-   new Shortcut(0x21,"PageUp","上一页",()=>SwitchPage(pageIndex-1)),
-   new Shortcut(0x22,"PageDown","下一页",()=>SwitchPage(pageIndex+1)),
-   new Shortcut(0x31,"1","屏幕缩放 / 退出缩放",()=>OpenScreenView(false)),
-   new Shortcut(0x50,"P","画笔",()=>ActivateTool("pen")),
-   new Shortcut(0x4C,"L","激光笔",()=>ActivateTool("laser")),
-   new Shortcut(0x4D,"M","荧光笔",()=>ActivateTool("highlight")),
-   new Shortcut(0x41,"A","箭头",()=>ActivateTool("arrow")),
-   new Shortcut(0x52,"R","矩形",()=>ActivateTool("rect")),
-   new Shortcut(0x54,"T","文字",()=>ActivateTool("text")),
-   new Shortcut(0x56,"V","选择 / 移动",()=>ActivateTool("select")),
-   new Shortcut(0x45,"E","橡皮擦",()=>ActivateTool("erase")),
-   new Shortcut(0x57,"W","切换板面",()=>{board.SetSurface(boardSurfaces[(Array.IndexOf(boardSurfaces,board.Surface)+1)%boardSurfaces.Length]);Commit();}),
-   new Shortcut(0x43,"C","框选截图贴到板书",()=>OpenScreenView(true)),
-   new Shortcut(0x53,"S","保存课程",Save),
-   new Shortcut(0x4F,"O","打开课程",Open),
-   new Shortcut(0x4E,"N","新建板书页",NewPage),
-   new Shortcut(0x5A,"Z","撤销",()=>Travel(-1)),
-   new Shortcut(0x59,"Y","重做",()=>Travel(1)),
-   new Shortcut(0x4B,"K","打开计时器",ShowClock),
-   new Shortcut(0x31,"1","截图并贴到板书",()=>OpenScreenView(true))
+   new Shortcut(0x0002,0x31,"Ctrl+1","屏幕缩放 / 退出缩放",()=>OpenScreenView(false)),
+   new Shortcut(0x0001,0x31,"Alt+1","框选截图贴到板书",()=>OpenScreenView(true)),
+   new Shortcut(0x0001,0x44,"Alt+D","鼠标 / 画笔",()=>ActivateTool(board.Tool=="mouse"?"pen":"mouse")),
+   new Shortcut(0x0001,0x50,"Alt+P","画笔",()=>ActivateTool("pen")),
+   new Shortcut(0x0001,0x4C,"Alt+L","激光笔",()=>ActivateTool("laser")),
+   new Shortcut(0x0001,0x4D,"Alt+M","荧光笔",()=>ActivateTool("highlight")),
+   new Shortcut(0x0001,0x41,"Alt+A","箭头",()=>ActivateTool("arrow")),
+   new Shortcut(0x0001,0x52,"Alt+R","矩形",()=>ActivateTool("rect")),
+   new Shortcut(0x0001,0x54,"Alt+T","文字",()=>ActivateTool("text")),
+   new Shortcut(0x0001,0x56,"Alt+V","选择 / 移动",()=>ActivateTool("select")),
+   new Shortcut(0x0001,0x45,"Alt+E","橡皮擦",()=>ActivateTool("erase")),
+   new Shortcut(0x0001,0x48,"Alt+H","隐藏 / 恢复板书",ToggleAnnotations),
+   new Shortcut(0x0001,0x21,"Alt+PageUp","上一页",()=>SwitchPage(pageIndex-1)),
+   new Shortcut(0x0001,0x22,"Alt+PageDown","下一页",()=>SwitchPage(pageIndex+1)),
+   new Shortcut(0x0001,0x57,"Alt+W","切换板面",()=>{board.SetSurface(boardSurfaces[(Array.IndexOf(boardSurfaces,board.Surface)+1)%boardSurfaces.Length]);Commit();}),
+   new Shortcut(0x0001,0x4B,"Alt+K","打开计时器",ShowClock),
+   new Shortcut(0x0002,0x53,"Ctrl+S","保存课程",Save),
+   new Shortcut(0x0002,0x4F,"Ctrl+O","打开课程",Open),
+   new Shortcut(0x0002,0x4E,"Ctrl+N","新建板书页",NewPage),
+   new Shortcut(0x0002,0x5A,"Ctrl+Z","撤销",()=>Travel(-1)),
+   new Shortcut(0x0002,0x59,"Ctrl+Y","重做",()=>Travel(1))
   };}
   void ShowShortcuts(){
    if(flyout!=null)flyout.IsOpen=false;
@@ -785,12 +806,11 @@ namespace ClassInk {
    rows.Children.Add(new TextBlock{Text="课堂笔快捷键",FontSize=19,FontWeight=FontWeights.SemiBold,Foreground=UiInk,Margin=new Thickness(0,0,0,10)});
    for(int i=0;i<shortcuts.Length;i++){
     var item=shortcuts[i];
-    string keys=(i==4?"Ctrl + ":i==shortcuts.Length-1?"Alt + ":"Ctrl + Alt + ")+item.Label;
-    rows.Children.Add(new TextBlock{Text=keys+"    "+item.Description+(registeredShortcuts.Contains(i+1)?"":"  （未注册）"),Foreground=UiInk,Margin=new Thickness(0,3,0,3)});
+    rows.Children.Add(new TextBlock{Text=item.Label+"    "+item.Description+(registeredShortcuts.Contains(i+1)?"":"  （未注册）"),Foreground=UiInk,Margin=new Thickness(0,3,0,3)});
    }
-   rows.Children.Add(new TextBlock{Text="缩放中：B 蓝笔 · R 红笔 · G 绿笔 · E 清空临时笔迹\nCtrl+Z 撤销 · Esc 退出缩放\n右键 / 中键 / 空格+左键：拖动平移\n\n局部放大镜：← / → 或 1–5 切换尺寸\n滚轮调倍率 · 单击固定 / 解除固定 · Esc 退出\n\n文本便笺 / 代码块：Ctrl + 滚轮缩放显示\n工具组：左右键 / 悬停滚轮切换\n板书文字：Ctrl+Enter 提交 · Esc 取消",Foreground=ActiveInk,Margin=new Thickness(0,12,0,0)});
+   rows.Children.Add(new TextBlock{Text="缩放中：B / R / G 切换颜色 · E 清空 · L 激光笔 · P 画笔\n右键 / 中键 / 空格+左键：平移 · Esc 返回鼠标穿透\n\n局部放大镜：← / → 或 1–5 切换尺寸\n滚轮调倍率 · 单击固定 / 解除固定 · Esc 返回鼠标穿透\n\n文本便笺 / 代码块：Ctrl + 滚轮缩放显示\n工具组：左右键 / 悬停滚轮切换\n板书文字：Ctrl+Enter 提交 · Esc 取消",Foreground=ActiveInk,Margin=new Thickness(0,12,0,0)});
    var dialog=new Window{Title="快捷键说明",Owner=this,ShowInTaskbar=false,Topmost=true,Width=470,Height=Math.Min(640,SystemParameters.WorkArea.Height-50),WindowStartupLocation=WindowStartupLocation.CenterScreen,Background=B(themeSurfaces[themeIndex]),Content=new ScrollViewer{Content=rows,VerticalScrollBarVisibility=ScrollBarVisibility.Auto}};
-   dialog.PreviewKeyDown+=(s,e)=>{if(e.Key==Key.Escape)dialog.Close();};dialog.ShowDialog();
+   dialog.PreviewKeyDown+=(s,e)=>{if(e.Key==Key.Escape){dialog.Close();ActivateTool("mouse");}};dialog.ShowDialog();
   }
   void ShowSupport(){
    if(flyout!=null)flyout.IsOpen=false;
@@ -809,7 +829,7 @@ namespace ClassInk {
     }
    }
    var window=new Window{Title="打赏支持 · 课堂笔",Owner=this,ShowInTaskbar=false,Topmost=true,SizeToContent=SizeToContent.WidthAndHeight,ResizeMode=ResizeMode.NoResize,WindowStartupLocation=WindowStartupLocation.CenterScreen,Background=B(themeSurfaces[themeIndex]),Content=panel};
-   window.PreviewKeyDown+=(s,e)=>{if(e.Key==Key.Escape)window.Close();};window.ShowDialog();
+   window.PreviewKeyDown+=(s,e)=>{if(e.Key==Key.Escape){window.Close();ActivateTool("mouse");}};window.ShowDialog();
   }
   void ShowSoundSettings(Button anchor){
    var panel=new StackPanel();
@@ -887,7 +907,8 @@ namespace ClassInk {
    public void Step(int delta){Index=(Index+delta+Icons.Length)%Icons.Length;if(Immediate)Apply(Index);Refresh();}
    public void Refresh(){Main.Content=new ToolIcon(Icons[Index]);Main.ToolTip=Names[Index]+" · 滚轮切换 · 右键展开";bool active=Immediate&&Desk.board.Tool==Icons[Index];Main.Background=active?Desk.ActiveFill:Brushes.Transparent;Main.Foreground=active?Desk.ActiveInk:Desk.UiInk;}
   }
-  void ActivateTool(string tool){board.SetTool(tool);Refresh();}
+  readonly System.Windows.Threading.DispatcherTimer laserIdle=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromSeconds(8)};
+  public void ActivateTool(string tool){laserIdle.Stop();board.SetTool(tool);if(tool=="pen")laserIdle.Start();Refresh();}
   Button ArrowButton(bool next,Action action){var b=Button("",action);b.Content=new ToolIcon(next?"next":"prev"){Width=10,Height=10};b.MinWidth=0;b.Width=10;b.Margin=new Thickness(0);b.Padding=new Thickness(0);b.ToolTip=next?"下一项":"上一项";return b;}
   Popup flyout;
   Popup notice;
@@ -1035,18 +1056,25 @@ namespace ClassInk {
    settings=Button("",()=>ShowSettings(settings));settings.Content=new ToolIcon("settings");settings.ToolTip="设置外观和计时音效";panel.Children.Add(settings);
    AddIcon("exit","直接退出",Exit);
    clockTick.Interval=TimeSpan.FromMilliseconds(200);clockTick.Tick+=(s,e)=>UpdateClock();clockTick.Start();
+   laserIdle.Tick+=(s,e)=>{laserIdle.Stop();if(IsLoaded&&IsVisible&&board.Tool=="pen")ActivateTool("laser");};
+   board.SetToolChanged=tool=>{if(tool=="pen"){laserIdle.Stop();laserIdle.Start();}else laserIdle.Stop();};
+   board.Ink.PreviewMouseMove+=(s,e)=>{if(board.Tool=="pen"){laserIdle.Stop();laserIdle.Start();}else laserIdle.Stop();};
+   board.Ink.PreviewMouseDown+=(s,e)=>{if(board.Tool=="pen"){laserIdle.Stop();laserIdle.Start();}};
+   board.Ink.StylusMove+=(s,e)=>{if(board.Tool=="pen"){laserIdle.Stop();laserIdle.Start();}};
+   board.Ink.StylusDown+=(s,e)=>{if(board.Tool=="pen"){laserIdle.Stop();laserIdle.Start();}};
    SetCollapsed(true);
    ApplyTheme(themeIndex);
    noticeTimer.Tick+=(s,e)=>CloseNotice();
-   PreviewKeyDown+=(s,e)=>{if(e.Key==Key.Escape&&board.Tool!="mouse"){if(flyout!=null)flyout.IsOpen=false;ActivateTool("mouse");e.Handled=true;}};
+   PreviewKeyDown+=(s,e)=>{if(e.Key==Key.Escape){if(flyout!=null)flyout.IsOpen=false;ActivateTool("mouse");e.Handled=true;}};
+   AddHandler(Keyboard.PreviewKeyDownEvent,new KeyEventHandler((s,e)=>{if(e.Key==Key.Escape){if(flyout!=null)flyout.IsOpen=false;ActivateTool("mouse");e.Handled=true;}}),true);
    Loaded+=(s,e)=>{
     board.Show();Owner=board;board.SetTool("mouse");
     string initial=Document.Save(board);history.Add(initial);RememberSavedLesson();
     board.Changed=Commit;Refresh(initial);
     var h=new WindowInteropHelper(this).Handle;HwndSource.FromHwnd(h).AddHook(Hook);
     shortcuts=CreateShortcuts();
-    for(int i=0;i<shortcuts.Length;i++)if(Native.RegisterHotKey(h,i+1,i==4?0x4002u:i==shortcuts.Length-1?0x4001u:0x4003u,shortcuts[i].Key))registeredShortcuts.Add(i+1);
-    if(!registeredShortcuts.Contains(5))ShowNotice("Ctrl+1 已被占用，可从工具栏启动缩放");
+    for(int i=0;i<shortcuts.Length;i++)if(Native.RegisterHotKey(h,i+1,0x4000u|shortcuts[i].Modifiers,shortcuts[i].Key))registeredShortcuts.Add(i+1);
+    if(!registeredShortcuts.Contains(1))ShowNotice("Ctrl+1 已被占用，可从工具栏启动缩放");
     Activate();
    };
    Closing+=(s,e)=>{if(exiting)return;e.Cancel=true;Exit();};
@@ -1213,13 +1241,13 @@ namespace ClassInk {
   Window lottery;
   void ShowLottery(){
    if(lottery!=null){lottery.Activate();return;}
-   var w=new Window{Title="抽奖大转盘",Width=440,Height=650,Background=Brushes.White,FontFamily=new FontFamily("Microsoft YaHei UI"),Topmost=true,WindowStartupLocation=WindowStartupLocation.CenterScreen};lottery=w;
+   var w=new Window{Title="抽奖大转盘",Width=500,Height=710,Background=Brushes.White,FontFamily=new FontFamily("Microsoft YaHei UI"),Topmost=true,WindowStartupLocation=WindowStartupLocation.CenterScreen};lottery=w;
    var root=new StackPanel{Margin=new Thickness(24)};w.Content=root;
    root.Children.Add(new TextBlock{Text="幸运转盘",FontSize=22,FontWeight=FontWeights.Bold,HorizontalAlignment=HorizontalAlignment.Center,Margin=new Thickness(0,0,0,18)});
    var input=new TextBox{Text="一等奖\n二等奖\n三等奖\n谢谢参与",AcceptsReturn=true,Height=120,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};var editor=new Expander{Header="编辑奖项 · 每行一项",Content=input,Margin=new Thickness(0,0,0,10)};root.Children.Add(editor);
    root.Children.Add(new TextBlock{Text="▼",FontSize=26,Foreground=B("#FF526B"),HorizontalAlignment=HorizontalAlignment.Center});
-   var canvas=new Canvas{Width=300,Height=300};root.Children.Add(canvas);
-   var rotate=new RotateTransform(0,150,150);canvas.RenderTransform=rotate;
+   var canvas=new Canvas{Width=360,Height=360};root.Children.Add(canvas);
+   var rotate=new RotateTransform(0,180,180);canvas.RenderTransform=rotate;
    var result=new TextBlock{Text="准备抽奖",FontSize=20,FontWeight=FontWeights.SemiBold,Foreground=B("#243047"),TextAlignment=TextAlignment.Center,Margin=new Thickness(0,16,0,16),TextWrapping=TextWrapping.Wrap};root.Children.Add(result);
    var start=new Button{Content="开始抽奖",Height=46,Background=B("#FF526B"),Foreground=Brushes.White,BorderThickness=new Thickness(0),FontSize=17,FontWeight=FontWeights.Bold};EditorChrome.Style(start);start.Background=B("#FF526B");start.Foreground=Brushes.White;root.Children.Add(start);
    string[] items=null;Action draw=()=>{
@@ -1227,9 +1255,12 @@ namespace ClassInk {
     start.IsEnabled=items.Length>=2&&items.Length<=24&&items.All(x=>x.Length<=30);if(!start.IsEnabled){result.Text="需 2–24 项，每项最多 30 字";return;}result.Text="准备抽奖";
     for(int i=0;i<items.Length;i++){
      double a=(-90+i*360.0/items.Length)*Math.PI/180,b=(-90+(i+1)*360.0/items.Length)*Math.PI/180;
-     var f=new PathFigure{StartPoint=new Point(150,150),IsClosed=true};f.Segments.Add(new LineSegment(new Point(150+145*Math.Cos(a),150+145*Math.Sin(a)),true));f.Segments.Add(new ArcSegment(new Point(150+145*Math.Cos(b),150+145*Math.Sin(b)),new Size(145,145),0,false,SweepDirection.Clockwise,true));
+     var f=new PathFigure{StartPoint=new Point(180,180),IsClosed=true};f.Segments.Add(new LineSegment(new Point(180+174*Math.Cos(a),180+174*Math.Sin(a)),true));f.Segments.Add(new ArcSegment(new Point(180+174*Math.Cos(b),180+174*Math.Sin(b)),new Size(174,174),0,false,SweepDirection.Clockwise,true));
      canvas.Children.Add(new System.Windows.Shapes.Path{Data=new PathGeometry(new[]{f}),Fill=B(new[]{"#FF7187","#FFD45C","#55DCC3","#6EC8FF","#B49AFF","#FFA968"}[i%6]),Stroke=Brushes.White,StrokeThickness=3});
-     var label=new TextBlock{Text=items[i],Width=95,FontSize=12,FontWeight=FontWeights.SemiBold,TextAlignment=TextAlignment.Center,TextTrimming=TextTrimming.CharacterEllipsis,Foreground=B("#243047"),ToolTip=items[i],RenderTransform=new RotateTransform((-90+(i+0.5)*360.0/items.Length),47.5,8)};Canvas.SetLeft(label,102.5+95*Math.Cos((a+b)/2));Canvas.SetTop(label,140+95*Math.Sin((a+b)/2));canvas.Children.Add(label);
+     double fraction=360.0/items.Length;
+     double fontSize=Math.Max(13,Math.Min(24,0.82*(350/items.Length)));
+     var label=new TextBlock{Text=items[i],Width=150,FontSize=fontSize,FontWeight=FontWeights.Bold,TextAlignment=TextAlignment.Center,TextTrimming=TextTrimming.CharacterEllipsis,Foreground=B("#172033"),ToolTip=items[i],RenderTransform=new RotateTransform((-90+(i+0.5)*fraction),75,fontSize/2)};
+     Canvas.SetLeft(label,180+112*Math.Cos((a+b)/2)-75);Canvas.SetTop(label,180+112*Math.Sin((a+b)/2)-fontSize/2);canvas.Children.Add(label);
     }
    };
    var timer=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromMilliseconds(16)};var watch=new System.Diagnostics.Stopwatch();double target=0,nextSound=0,jumpFrom=0;int winner=0;bool jumping=false;var audio=new CountdownAudio();var mute=new CheckBox{Content="音效",IsChecked=true,HorizontalAlignment=HorizontalAlignment.Center,Margin=new Thickness(0,12,0,0)};root.Children.Add(mute);Func<int,int> pick=count=>{using(var rng=System.Security.Cryptography.RandomNumberGenerator.Create()){var bytes=new byte[4];uint v,limit=uint.MaxValue-uint.MaxValue%(uint)count;do{rng.GetBytes(bytes);v=BitConverter.ToUInt32(bytes,0);}while(v>=limit);return (int)(v%(uint)count);}};
@@ -1417,12 +1448,12 @@ namespace ClassInk {
     ((ToolIcon)tool.Value.Content).InvalidateVisual();
    }
    pageNumber.Text=(pageIndex+1)+"/"+pages.Count;
-   pageButton.ToolTip="第 "+(pageIndex+1)+" / "+pages.Count+" 页 · Ctrl+Alt+PageUp / PageDown 翻页";
+   pageButton.ToolTip="第 "+(pageIndex+1)+" / "+pages.Count+" 页 · Alt+PageUp / PageDown 翻页";
    bool hidden=board.AnnotationsHidden;
    visibilityButton.Content=new ToolIcon(hidden?"eyeoff":"eye");
    visibilityButton.Foreground=hidden?ActiveInk:UiInk;
    visibilityButton.Background=hidden?ActiveFill:Brushes.Transparent;
-   visibilityButton.ToolTip=(hidden?"恢复板书":"隐藏板书")+" · Ctrl+Alt+H";
+   visibilityButton.ToolTip=(hidden?"恢复板书":"隐藏板书")+" · Alt+H";
    saved=MatchesSavedLesson(serialized);
    orb.ToolTip=(hidden?"● 板书已隐藏":board.Tool=="mouse"?"● 鼠标穿透 · 操作下层软件":"● 标注中 · Esc 返回鼠标")+(saved?"":"  · 未保存");
    ReportToolChange();
@@ -1595,7 +1626,7 @@ namespace ClassInk {
    close.Click+=(s,e)=>Close();windowLayout.Children.Add(close);
    AddResizeHandles(windowLayout);
    Content=windowLayout;
-   PreviewKeyDown+=(s,e)=>{if(e.Key==Key.Escape){Close();e.Handled=true;}};
+   PreviewKeyDown+=(s,e)=>{if(e.Key==Key.Escape){Close();if(Application.Current!=null)foreach(Window owner in Application.Current.Windows){var desk=owner as Desk;if(desk!=null){desk.ActivateTool("mouse");break;}}e.Handled=true;}};
    var root=new StackPanel{Width=620,VerticalAlignment=VerticalAlignment.Center};
    frame.Children.Add(root);
    root.Children.Add(new Viewbox{StretchDirection=StretchDirection.DownOnly,Width=600,Height=146,Child=digitRow});
