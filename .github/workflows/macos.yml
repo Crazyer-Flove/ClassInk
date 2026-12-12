@@ -4,6 +4,11 @@ on:
     branches: [main]
     paths: ['macos/**', '.github/workflows/macos.yml']
   workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to upload the DMG to
+        required: true
+        type: string
   release:
     types: [published]
 permissions:
@@ -19,7 +24,7 @@ jobs:
           name: ClassInk-macOS
           path: dist/ClassInk-macOS.dmg
   release:
-    if: github.event_name == 'release'
+    if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
     needs: package
     runs-on: ubuntu-latest
     permissions:
@@ -42,5 +47,5 @@ jobs:
           exit 1
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.event.release.tag_name || 'v1.7.1' }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag || 'v1.8.2' }}
 
