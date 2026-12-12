@@ -24,17 +24,16 @@ jobs:
         with:
           name: ClassInk-Windows
           path: dist/ClassInk.exe
-      - name: Publish v1.8.2
+      - name: Publish v1.8.3
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view v1.8.2 --repo $env:GITHUB_REPOSITORY
+          gh release view v1.8.3 --repo $env:GITHUB_REPOSITORY
           if ($LASTEXITCODE -ne 0) {
-            gh release create v1.8.2 --target $env:GITHUB_SHA --title 'ClassInk v1.8.2 · 快捷键与激光笔更新' --notes '简化快捷键；Esc 返回鼠标穿透；普通模式 8 秒、屏幕放大模式 5 秒闲置后自动切换激光笔。更新最终版 EXE 和图文 README。' --repo $env:GITHUB_REPOSITORY
+            gh release create v1.8.3 --target $env:GITHUB_SHA --title 'ClassInk v1.8.3 · 避免系统快捷键冲突' --notes '所有全局快捷键统一使用 Ctrl+Alt 前缀。屏幕缩放为 Ctrl+Alt+1，截图贴图为 Ctrl+Alt+2，避免占用常见系统和应用快捷键。' --repo $env:GITHUB_REPOSITORY
             if ($LASTEXITCODE -ne 0) { throw 'Release creation failed' }
           }
-          gh release upload v1.8.2 ./dist/ClassInk.exe --clobber --repo $env:GITHUB_REPOSITORY
+          gh release upload v1.8.3 ./dist/ClassInk.exe --clobber --repo $env:GITHUB_REPOSITORY
           if ($LASTEXITCODE -ne 0) { throw 'Release upload failed' }
-
 

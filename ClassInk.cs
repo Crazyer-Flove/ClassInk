@@ -19,8 +19,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("课堂笔 ClassInk")]
 [assembly: System.Reflection.AssemblyProduct("ClassInk")]
-[assembly: System.Reflection.AssemblyVersion("1.8.2.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.8.2.0")]
+[assembly: System.Reflection.AssemblyVersion("1.8.3.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.8.3.0")]
 
 namespace ClassInk {
  public sealed class ToolIcon : FrameworkElement {
@@ -778,27 +778,27 @@ namespace ClassInk {
   Shortcut[] shortcuts;
   readonly HashSet<int> registeredShortcuts=new HashSet<int>();
   Shortcut[] CreateShortcuts(){return new[]{
-   new Shortcut(0x0002,0x31,"Ctrl+1","屏幕缩放 / 退出缩放",()=>OpenScreenView(false)),
-   new Shortcut(0x0001,0x31,"Alt+1","框选截图贴到板书",()=>OpenScreenView(true)),
-   new Shortcut(0x0001,0x44,"Alt+D","鼠标 / 画笔",()=>ActivateTool(board.Tool=="mouse"?"pen":"mouse")),
-   new Shortcut(0x0001,0x50,"Alt+P","画笔",()=>ActivateTool("pen")),
-   new Shortcut(0x0001,0x4C,"Alt+L","激光笔",()=>ActivateTool("laser")),
-   new Shortcut(0x0001,0x4D,"Alt+M","荧光笔",()=>ActivateTool("highlight")),
-   new Shortcut(0x0001,0x41,"Alt+A","箭头",()=>ActivateTool("arrow")),
-   new Shortcut(0x0001,0x52,"Alt+R","矩形",()=>ActivateTool("rect")),
-   new Shortcut(0x0001,0x54,"Alt+T","文字",()=>ActivateTool("text")),
-   new Shortcut(0x0001,0x56,"Alt+V","选择 / 移动",()=>ActivateTool("select")),
-   new Shortcut(0x0001,0x45,"Alt+E","橡皮擦",()=>ActivateTool("erase")),
-   new Shortcut(0x0001,0x48,"Alt+H","隐藏 / 恢复板书",ToggleAnnotations),
-   new Shortcut(0x0001,0x21,"Alt+PageUp","上一页",()=>SwitchPage(pageIndex-1)),
-   new Shortcut(0x0001,0x22,"Alt+PageDown","下一页",()=>SwitchPage(pageIndex+1)),
-   new Shortcut(0x0001,0x57,"Alt+W","切换板面",()=>{board.SetSurface(boardSurfaces[(Array.IndexOf(boardSurfaces,board.Surface)+1)%boardSurfaces.Length]);Commit();}),
-   new Shortcut(0x0001,0x4B,"Alt+K","打开计时器",ShowClock),
-   new Shortcut(0x0002,0x53,"Ctrl+S","保存课程",Save),
-   new Shortcut(0x0002,0x4F,"Ctrl+O","打开课程",Open),
-   new Shortcut(0x0002,0x4E,"Ctrl+N","新建板书页",NewPage),
-   new Shortcut(0x0002,0x5A,"Ctrl+Z","撤销",()=>Travel(-1)),
-   new Shortcut(0x0002,0x59,"Ctrl+Y","重做",()=>Travel(1))
+   new Shortcut(0x0003,0x31,"Ctrl+Alt+1","屏幕缩放 / 退出缩放",()=>OpenScreenView(false)),
+   new Shortcut(0x0003,0x32,"Ctrl+Alt+2","框选截图贴到板书",()=>OpenScreenView(true)),
+   new Shortcut(0x0003,0x44,"Ctrl+Alt+D","鼠标 / 画笔",()=>ActivateTool(board.Tool=="mouse"?"pen":"mouse")),
+   new Shortcut(0x0003,0x50,"Ctrl+Alt+P","画笔",()=>ActivateTool("pen")),
+   new Shortcut(0x0003,0x4C,"Ctrl+Alt+L","激光笔",()=>ActivateTool("laser")),
+   new Shortcut(0x0003,0x4D,"Ctrl+Alt+M","荧光笔",()=>ActivateTool("highlight")),
+   new Shortcut(0x0003,0x41,"Ctrl+Alt+A","箭头",()=>ActivateTool("arrow")),
+   new Shortcut(0x0003,0x52,"Ctrl+Alt+R","矩形",()=>ActivateTool("rect")),
+   new Shortcut(0x0003,0x54,"Ctrl+Alt+T","文字",()=>ActivateTool("text")),
+   new Shortcut(0x0003,0x56,"Ctrl+Alt+V","选择 / 移动",()=>ActivateTool("select")),
+   new Shortcut(0x0003,0x45,"Ctrl+Alt+E","橡皮擦",()=>ActivateTool("erase")),
+   new Shortcut(0x0003,0x48,"Ctrl+Alt+H","隐藏 / 恢复板书",ToggleAnnotations),
+   new Shortcut(0x0003,0x21,"Ctrl+Alt+PageUp","上一页",()=>SwitchPage(pageIndex-1)),
+   new Shortcut(0x0003,0x22,"Ctrl+Alt+PageDown","下一页",()=>SwitchPage(pageIndex+1)),
+   new Shortcut(0x0003,0x57,"Ctrl+Alt+W","切换板面",()=>{board.SetSurface(boardSurfaces[(Array.IndexOf(boardSurfaces,board.Surface)+1)%boardSurfaces.Length]);Commit();}),
+   new Shortcut(0x0003,0x4B,"Ctrl+Alt+K","打开计时器",ShowClock),
+   new Shortcut(0x0003,0x53,"Ctrl+Alt+S","保存课程",Save),
+   new Shortcut(0x0003,0x4F,"Ctrl+Alt+O","打开课程",Open),
+   new Shortcut(0x0003,0x4E,"Ctrl+Alt+N","新建板书页",NewPage),
+   new Shortcut(0x0003,0x5A,"Ctrl+Alt+Z","撤销",()=>Travel(-1)),
+   new Shortcut(0x0003,0x59,"Ctrl+Alt+Y","重做",()=>Travel(1))
   };}
   void ShowShortcuts(){
    if(flyout!=null)flyout.IsOpen=false;
@@ -808,7 +808,7 @@ namespace ClassInk {
     var item=shortcuts[i];
     rows.Children.Add(new TextBlock{Text=item.Label+"    "+item.Description+(registeredShortcuts.Contains(i+1)?"":"  （未注册）"),Foreground=UiInk,Margin=new Thickness(0,3,0,3)});
    }
-   rows.Children.Add(new TextBlock{Text="缩放中：B / R / G 切换颜色 · E 清空 · L 激光笔 · P 画笔\n右键 / 中键 / 空格+左键：平移 · Esc 返回鼠标穿透\n\n局部放大镜：← / → 或 1–5 切换尺寸\n滚轮调倍率 · 单击固定 / 解除固定 · Esc 返回鼠标穿透\n\n文本便笺 / 代码块：Ctrl + 滚轮缩放显示\n工具组：左右键 / 悬停滚轮切换\n板书文字：Ctrl+Enter 提交 · Esc 取消",Foreground=ActiveInk,Margin=new Thickness(0,12,0,0)});
+   rows.Children.Add(new TextBlock{Text="所有全局快捷键统一使用 Ctrl + Alt，避免占用 Windows 和常见应用快捷键。\n缩放中：B / R / G 切换颜色 · E 清空 · L 激光笔 · P 画笔\n右键 / 中键 / 空格+左键：平移 · Esc 返回鼠标穿透\n\n局部放大镜：← / → 或 1–5 切换尺寸\n滚轮调倍率 · 单击固定 / 解除固定 · Esc 返回鼠标穿透\n\n文本便笺 / 代码块：Ctrl + 滚轮缩放显示\n工具组：左右键 / 悬停滚轮切换\n板书文字：Ctrl+Enter 提交 · Esc 取消",Foreground=ActiveInk,Margin=new Thickness(0,12,0,0)});
    var dialog=new Window{Title="快捷键说明",Owner=this,ShowInTaskbar=false,Topmost=true,Width=470,Height=Math.Min(640,SystemParameters.WorkArea.Height-50),WindowStartupLocation=WindowStartupLocation.CenterScreen,Background=B(themeSurfaces[themeIndex]),Content=new ScrollViewer{Content=rows,VerticalScrollBarVisibility=ScrollBarVisibility.Auto}};
    dialog.PreviewKeyDown+=(s,e)=>{if(e.Key==Key.Escape){dialog.Close();ActivateTool("mouse");}};dialog.ShowDialog();
   }
@@ -1041,7 +1041,7 @@ namespace ClassInk {
    AddChoice(new[]{"note","code","lottery"},new[]{"文本便笺","代码块","抽奖大转盘"},i=>classroomTools[i](),false);
 
    AddIcon("trash","一键清空 · 可撤销",ClearBoard);
-   AddChoice(new[]{"zoom","image"},new[]{"屏幕缩放 · Ctrl+1","框选截图并贴到板书 · Alt+1"},i=>OpenScreenView(i==1),false);
+   AddChoice(new[]{"zoom","image"},new[]{"屏幕缩放 · Ctrl+Alt+1","框选截图并贴到板书 · Ctrl+Alt+2"},i=>OpenScreenView(i==1),false);
    AddChoice(new[]{"lens-small","lens-medium","lens-large","lens-xl","lens-xxl"},new[]{"小框 · 240 × 160","中框 · 340 × 220","大框 · 480 × 320","特大框 · 640 × 440","超大框 · 800 × 560"},i=>{lensPreset=i;OpenScreenView(false,true);},false,lensPreset);
    Action[] fileActions={Save,Open,Export,ExportBoard,ExportLessonPdf};
    AddChoice(new[]{"save","open","export","image","pdf"},new[]{"保存课程","打开课程","导出屏幕 PNG","导出当前板书 PNG","导出整节课 PDF"},i=>fileActions[i](),false);
@@ -1074,7 +1074,7 @@ namespace ClassInk {
     var h=new WindowInteropHelper(this).Handle;HwndSource.FromHwnd(h).AddHook(Hook);
     shortcuts=CreateShortcuts();
     for(int i=0;i<shortcuts.Length;i++)if(Native.RegisterHotKey(h,i+1,0x4000u|shortcuts[i].Modifiers,shortcuts[i].Key))registeredShortcuts.Add(i+1);
-    if(!registeredShortcuts.Contains(1))ShowNotice("Ctrl+1 已被占用，可从工具栏启动缩放");
+    if(!registeredShortcuts.Contains(1))ShowNotice("Ctrl+Alt+1 已被占用，可从工具栏启动缩放");
     Activate();
    };
    Closing+=(s,e)=>{if(exiting)return;e.Cancel=true;Exit();};
