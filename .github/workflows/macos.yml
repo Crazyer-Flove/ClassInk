@@ -24,7 +24,7 @@ jobs:
           name: ClassInk-macOS
           path: dist/ClassInk-macOS.dmg
   release:
-    if: github.event_name == 'release' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, 'Publish release v1.8.3 macOS DMG'))
+    if: github.event_name == 'release' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, 'Publish release v1.8.4 macOS DMG'))
     needs: package
     runs-on: ubuntu-latest
     permissions:
@@ -47,4 +47,4 @@ jobs:
           exit 1
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.event.release.tag_name || inputs.tag || 'v1.8.3' }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag || 'v1.8.4' }}

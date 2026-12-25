@@ -19,8 +19,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("课堂笔 ClassInk")]
 [assembly: System.Reflection.AssemblyProduct("ClassInk")]
-[assembly: System.Reflection.AssemblyVersion("1.8.3.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.8.3.0")]
+[assembly: System.Reflection.AssemblyVersion("1.8.4.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.8.4.0")]
 
 namespace ClassInk {
  public sealed class ToolIcon : FrameworkElement {
@@ -101,6 +101,10 @@ namespace ClassInk {
   }
  }
  public static class Native {
+  public delegate IntPtr MouseHookProc(int code,IntPtr message,IntPtr data);
+  [DllImport("user32.dll")] public static extern IntPtr SetWindowsHookEx(int id,MouseHookProc callback,IntPtr module,uint thread);
+  [DllImport("user32.dll")] public static extern bool UnhookWindowsHookEx(IntPtr hook);
+  [DllImport("user32.dll")] public static extern IntPtr CallNextHookEx(IntPtr hook,int code,IntPtr message,IntPtr data);
   [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr h,int n);
   [DllImport("user32.dll")] public static extern int SetWindowLong(IntPtr h,int n,int v);
   [DllImport("user32.dll")] public static extern bool RegisterHotKey(IntPtr h,int id,uint mod,uint key);
@@ -355,6 +359,7 @@ namespace ClassInk {
   Point start,offset,panOrigin;
   MouseButton panButton;
   bool dragging;
+  bool zoomWriting;
   double scale=1;
   double targetScale=1, fromScale=1;
   Point targetOffset, fromOffset;
@@ -385,7 +390,7 @@ namespace ClassInk {
     if(progress>=1)zoomTimer.Stop();
    };
    Closed+=(s,e)=>zoomTimer.Stop();
-   zoomLaserIdle.Tick+=(s,e)=>SetZoomLaser(true);
+   zoomLaserIdle.Tick+=(s,e)=>{if(!zoomWriting&&Mouse.LeftButton!=MouseButtonState.Pressed)SetZoomLaser(true);};
    Closed+=(s,e)=>zoomLaserIdle.Stop();
    Loaded+=(s,e)=>{Activate();if(!crop){ZoomAt(Mouse.GetPosition(viewport),2);SetZoomLaser(false);ResetZoomLaserIdle();}};
    PreviewKeyDown+=(s,e)=>{
@@ -406,7 +411,10 @@ namespace ClassInk {
    };
    viewport.PreviewMouseWheel+=(s,e)=>{if(!crop&&!dragging&&Mouse.LeftButton!=MouseButtonState.Pressed){ZoomAt(e.GetPosition(viewport),targetScale*Math.Pow(1.25,e.Delta/120.0));e.Handled=true;}};
    viewport.PreviewMouseDown+=(s,e)=>{
-    if(zoomLaserMode&&e.ChangedButton==MouseButton.Left){zoomLaser.Click(e.GetPosition(viewport));e.Handled=true;return;}
+    if(zoomLaserMode&&e.ChangedButton==MouseButton.Left){
+     zoomWriting=true;SetZoomLaser(false);ResetZoomLaserIdle();
+     return;
+    }
     zoomTimer.Stop();targetScale=scale;
     bool pan=crop?e.ChangedButton==MouseButton.Left:e.ChangedButton==MouseButton.Right||e.ChangedButton==MouseButton.Middle||(e.ChangedButton==MouseButton.Left&&Keyboard.IsKeyDown(Key.Space));
     if(!pan||dragging)return;
@@ -421,7 +429,9 @@ namespace ClassInk {
     canvas.EditingMode=crop?InkCanvasEditingMode.None:InkCanvasEditingMode.Ink;
    };
    viewport.PreviewMouseMove+=(s,e)=>{
-    if(zoomLaserMode)zoomLaser.Move(e.GetPosition(viewport));else if(!crop)ResetZoomLaserIdle();
+    if(zoomLaserMode)zoomLaser.Move(e.GetPosition(viewport));
+    else if(!crop&&zoomWriting){zoomLaserIdle.Stop();}
+    else if(!crop)ResetZoomLaserIdle();
     if(!dragging)return;
     Point point=e.GetPosition(viewport);
     if(crop){var rect=Region(point);Canvas.SetLeft(selection,rect.X);Canvas.SetTop(selection,rect.Y);selection.Width=rect.Width;selection.Height=rect.Height;selection.Visibility=Visibility.Visible;}
@@ -429,6 +439,7 @@ namespace ClassInk {
     e.Handled=true;
    };
    viewport.PreviewMouseUp+=(s,e)=>{
+    if(!crop&&zoomWriting&&e.ChangedButton==MouseButton.Left){zoomWriting=false;ResetZoomLaserIdle();}
     if(!dragging||e.ChangedButton!=panButton)return;
     dragging=false;viewport.ReleaseMouseCapture();e.Handled=true;
     if(!crop)return;
@@ -442,6 +453,7 @@ namespace ClassInk {
   }
   void SetZoomLaser(bool enabled){
    if(crop||zoomViewport==null)return;
+   if(enabled&&(zoomWriting||Mouse.LeftButton==MouseButtonState.Pressed)){ResetZoomLaserIdle();return;}
    zoomLaserMode=enabled;canvas.EditingMode=enabled||dragging?InkCanvasEditingMode.None:InkCanvasEditingMode.Ink;
    if(!enabled)zoomLaser.End();else zoomLaser.Move(Mouse.GetPosition(zoomViewport));
    zoomLaserIdle.Stop();if(!enabled)zoomLaserIdle.Start();
@@ -778,8 +790,8 @@ namespace ClassInk {
   Shortcut[] shortcuts;
   readonly HashSet<int> registeredShortcuts=new HashSet<int>();
   Shortcut[] CreateShortcuts(){return new[]{
-   new Shortcut(0x0003,0x31,"Ctrl+Alt+1","屏幕缩放 / 退出缩放",()=>OpenScreenView(false)),
-   new Shortcut(0x0003,0x32,"Ctrl+Alt+2","框选截图贴到板书",()=>OpenScreenView(true)),
+   new Shortcut(0x0002,0x31,"Ctrl+1","屏幕缩放 / 退出缩放",()=>OpenScreenView(false)),
+   new Shortcut(0x0001,0x31,"Alt+1","框选截图贴到板书",()=>OpenScreenView(true)),
    new Shortcut(0x0003,0x44,"Ctrl+Alt+D","鼠标 / 画笔",()=>ActivateTool(board.Tool=="mouse"?"pen":"mouse")),
    new Shortcut(0x0003,0x50,"Ctrl+Alt+P","画笔",()=>ActivateTool("pen")),
    new Shortcut(0x0003,0x4C,"Ctrl+Alt+L","激光笔",()=>ActivateTool("laser")),
@@ -907,7 +919,19 @@ namespace ClassInk {
    public void Step(int delta){Index=(Index+delta+Icons.Length)%Icons.Length;if(Immediate)Apply(Index);Refresh();}
    public void Refresh(){Main.Content=new ToolIcon(Icons[Index]);Main.ToolTip=Names[Index]+" · 滚轮切换 · 右键展开";bool active=Immediate&&Desk.board.Tool==Icons[Index];Main.Background=active?Desk.ActiveFill:Brushes.Transparent;Main.Foreground=active?Desk.ActiveInk:Desk.UiInk;}
   }
-  readonly System.Windows.Threading.DispatcherTimer laserIdle=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromSeconds(8)};
+  IntPtr mouseHook;
+  Native.MouseHookProc mouseHookCallback;
+  IntPtr OnGlobalMouse(int code,IntPtr message,IntPtr data){
+   if(code>=0&&IsLoaded&&IsVisible&&!capturingScreen){
+    int msg=message.ToInt32();string tool=board.Tool;
+    if(tool=="mouse"||tool=="pen"||tool=="laser"||tool=="arrow"){
+     if(msg==0x0201&&tool!="arrow")ActivateTool("arrow");
+     else if(msg==0x0204&&(tool=="mouse"||tool=="laser"||tool=="arrow"))ActivateTool("pen");
+    }
+   }
+   return Native.CallNextHookEx(mouseHook,code,message,data);
+  }
+  readonly System.Windows.Threading.DispatcherTimer laserIdle=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromSeconds(10)};
   public void ActivateTool(string tool){laserIdle.Stop();board.SetTool(tool);if(tool=="pen")laserIdle.Start();Refresh();}
   Button ArrowButton(bool next,Action action){var b=Button("",action);b.Content=new ToolIcon(next?"next":"prev"){Width=10,Height=10};b.MinWidth=0;b.Width=10;b.Margin=new Thickness(0);b.Padding=new Thickness(0);b.ToolTip=next?"下一项":"上一项";return b;}
   Popup flyout;
@@ -1041,7 +1065,7 @@ namespace ClassInk {
    AddChoice(new[]{"note","code","lottery"},new[]{"文本便笺","代码块","抽奖大转盘"},i=>classroomTools[i](),false);
 
    AddIcon("trash","一键清空 · 可撤销",ClearBoard);
-   AddChoice(new[]{"zoom","image"},new[]{"屏幕缩放 · Ctrl+Alt+1","框选截图并贴到板书 · Ctrl+Alt+2"},i=>OpenScreenView(i==1),false);
+   AddChoice(new[]{"zoom","image"},new[]{"屏幕缩放 · Ctrl+1","框选截图并贴到板书 · Alt+1"},i=>OpenScreenView(i==1),false);
    AddChoice(new[]{"lens-small","lens-medium","lens-large","lens-xl","lens-xxl"},new[]{"小框 · 240 × 160","中框 · 340 × 220","大框 · 480 × 320","特大框 · 640 × 440","超大框 · 800 × 560"},i=>{lensPreset=i;OpenScreenView(false,true);},false,lensPreset);
    Action[] fileActions={Save,Open,Export,ExportBoard,ExportLessonPdf};
    AddChoice(new[]{"save","open","export","image","pdf"},new[]{"保存课程","打开课程","导出屏幕 PNG","导出当前板书 PNG","导出整节课 PDF"},i=>fileActions[i](),false);
@@ -1056,9 +1080,11 @@ namespace ClassInk {
    settings=Button("",()=>ShowSettings(settings));settings.Content=new ToolIcon("settings");settings.ToolTip="设置外观和计时音效";panel.Children.Add(settings);
    AddIcon("exit","直接退出",Exit);
    clockTick.Interval=TimeSpan.FromMilliseconds(200);clockTick.Tick+=(s,e)=>UpdateClock();clockTick.Start();
-   laserIdle.Tick+=(s,e)=>{laserIdle.Stop();if(IsLoaded&&IsVisible&&board.Tool=="pen")ActivateTool("laser");};
+   Loaded+=(s,e)=>{mouseHookCallback=OnGlobalMouse;mouseHook=Native.SetWindowsHookEx(14,mouseHookCallback,IntPtr.Zero,0);};
+   Closed+=(s,e)=>{if(mouseHook!=IntPtr.Zero)Native.UnhookWindowsHookEx(mouseHook);};
+   laserIdle.Tick+=(s,e)=>{if(Mouse.LeftButton==MouseButtonState.Pressed)return;laserIdle.Stop();if(IsLoaded&&IsVisible&&board.Tool=="pen")ActivateTool("laser");};
    board.SetToolChanged=tool=>{if(tool=="pen"){laserIdle.Stop();laserIdle.Start();}else laserIdle.Stop();};
-   board.Ink.PreviewMouseMove+=(s,e)=>{if(board.Tool=="pen"){laserIdle.Stop();laserIdle.Start();}else laserIdle.Stop();};
+   board.Ink.PreviewMouseMove+=(s,e)=>{if(board.Tool=="pen"&&e.LeftButton==MouseButtonState.Pressed){laserIdle.Stop();laserIdle.Start();}};
    board.Ink.PreviewMouseDown+=(s,e)=>{if(board.Tool=="pen"){laserIdle.Stop();laserIdle.Start();}};
    board.Ink.StylusMove+=(s,e)=>{if(board.Tool=="pen"){laserIdle.Stop();laserIdle.Start();}};
    board.Ink.StylusDown+=(s,e)=>{if(board.Tool=="pen"){laserIdle.Stop();laserIdle.Start();}};
@@ -1074,7 +1100,7 @@ namespace ClassInk {
     var h=new WindowInteropHelper(this).Handle;HwndSource.FromHwnd(h).AddHook(Hook);
     shortcuts=CreateShortcuts();
     for(int i=0;i<shortcuts.Length;i++)if(Native.RegisterHotKey(h,i+1,0x4000u|shortcuts[i].Modifiers,shortcuts[i].Key))registeredShortcuts.Add(i+1);
-    if(!registeredShortcuts.Contains(1))ShowNotice("Ctrl+Alt+1 已被占用，可从工具栏启动缩放");
+    if(!registeredShortcuts.Contains(1))ShowNotice("Ctrl+1 已被占用，可从工具栏启动缩放");
     Activate();
    };
    Closing+=(s,e)=>{if(exiting)return;e.Cancel=true;Exit();};
@@ -1568,8 +1594,13 @@ namespace ClassInk {
     double scale=Math.Min(1,Math.Min(board.Width*0.8/pasted.PixelWidth,board.Height*0.8/pasted.PixelHeight));
     double width=pasted.PixelWidth*scale,height=pasted.PixelHeight*scale;
     var image=Document.Picture(pasted,data,(board.Width-width)/2,(board.Height-height)/2,width,height);
-    board.Ink.Children.Insert(0,image);ActivateTool("select");board.Ink.Select(new UIElement[]{image});Commit();
-    ShowNotice("截图已贴到当前页，可移动或缩放");
+    board.Ink.Children.Insert(0,image);ActivateTool("select");Commit();
+    System.Windows.Threading.DispatcherOperation selectImage=board.Dispatcher.BeginInvoke(new Action(()=>{
+     if(board.Tool=="select"&&board.Ink.Children.Contains(image)){
+      board.Ink.Select(new UIElement[]{image});board.Ink.Focus();
+     }
+    }),System.Windows.Threading.DispatcherPriority.Loaded);
+    ShowNotice("截图已贴入，当前为选择工具；拖动图片即可移动，拖动角点可缩放");
    }
   }
   async void Export(){
