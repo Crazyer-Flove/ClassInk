@@ -19,8 +19,8 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("课堂笔 ClassInk")]
 [assembly: System.Reflection.AssemblyProduct("ClassInk")]
-[assembly: System.Reflection.AssemblyVersion("1.8.4.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.8.4.0")]
+[assembly: System.Reflection.AssemblyVersion("1.8.5.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.8.5.0")]
 
 namespace ClassInk {
  public sealed class ToolIcon : FrameworkElement {
@@ -924,10 +924,7 @@ namespace ClassInk {
   IntPtr OnGlobalMouse(int code,IntPtr message,IntPtr data){
    if(code>=0&&IsLoaded&&IsVisible&&!capturingScreen){
     int msg=message.ToInt32();string tool=board.Tool;
-    if(tool=="mouse"||tool=="pen"||tool=="laser"||tool=="arrow"){
-     if(msg==0x0201&&tool!="arrow")ActivateTool("arrow");
-     else if(msg==0x0204&&(tool=="mouse"||tool=="laser"||tool=="arrow"))ActivateTool("pen");
-    }
+    if(msg==0x0207&&tool!="pen")ActivateTool("pen");
    }
    return Native.CallNextHookEx(mouseHook,code,message,data);
   }

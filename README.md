@@ -1,10 +1,10 @@
 # 课堂笔 ClassInk
 
-**Windows v1.8.4 · 屏幕标注、板书、放大镜与课堂创作工具**
+**Windows v1.8.5 · 屏幕标注、板书、放大镜与课堂创作工具**
 
 把课件重点直接画在屏幕上，用多页白板整理思路，用便笺和代码卡片制作课堂素材，再用倒计时和抽奖组织互动。
 
-[下载最终版 ClassInk.exe](https://github.com/Crazyer-Flove/ClassInk/releases/latest/download/ClassInk.exe) · [版本说明](https://github.com/Crazyer-Flove/ClassInk/releases/tag/v1.8.4) · [更新日志](CHANGELOG.md) · [MIT 许可证](LICENSE)
+[下载最终版 ClassInk.exe](https://github.com/Crazyer-Flove/ClassInk/releases/latest/download/ClassInk.exe) · [版本说明](https://github.com/Crazyer-Flove/ClassInk/releases/tag/v1.8.5) · [更新日志](CHANGELOG.md) · [MIT 许可证](LICENSE)
 
 ## 目录
 
@@ -53,7 +53,7 @@
 
 ## 界面与功能展示
 
-以下为 **v1.8.4 程序控件实际渲染的展示图**，示例内容仅用于演示。图片不包含操作系统标题栏；系统 DPI、字体和窗口尺寸会影响实际外观。
+以下为 **v1.8.5 程序控件实际渲染的展示图**，示例内容仅用于演示。图片不包含操作系统标题栏；系统 DPI、字体和窗口尺寸会影响实际外观。
 
 ### 单栏代码块：黑色风格
 
@@ -375,9 +375,9 @@ $check.ExitCode
 按 **Alt + 1** 进入框选截图，左键拖出区域，松开后自动贴到当前板书页，可选择、移动和缩放；Esc 取消。**Ctrl + 1** 仍为全屏缩放，不受影响。设置 → 快捷键中可检查快捷键是否注册成功。
 
 
-### macOS v1.8.4 预览安装包
+### macOS v1.8.5 预览安装包
 
-[下载 macOS 通用 DMG](https://github.com/Crazyer-Flove/ClassInk/releases/download/v1.8.4/ClassInk-macOS.dmg)。此通用安装包面向 Apple Silicon / Intel，功能仍为 macOS 预览版，不包含 Windows 专有的代码编辑器和便笺。
+[下载 macOS 通用 DMG](https://github.com/Crazyer-Flove/ClassInk/releases/download/v1.8.5/ClassInk-macOS.dmg)。此通用安装包面向 Apple Silicon / Intel，功能仍为 macOS 预览版，不包含 Windows 专有的代码编辑器和便笺。
 
 
 ### 文本与代码草稿自动保存
@@ -386,4 +386,4 @@ $check.ExitCode
 
 ### 画笔闲置切换激光笔
 
-普通模式下，右键切换画笔，左键切换箭头。画笔连续 10 秒没有书写操作时自动切换激光笔。箭头模式保持到手动切换或按右键。Ctrl + 1 屏幕放大模式下，5 秒无操作自动启用较小的激光笔，左键可直接恢复书写。按 Esc 返回鼠标穿透。
+普通模式下，按鼠标中键切换画笔。画笔连续 10 秒没有书写操作时自动切换激光笔。左右键不触发模式切换。Ctrl + 1 屏幕放大模式下，5 秒无操作自动启用较小的激光笔，左键可直接恢复书写。按 Esc 返回鼠标穿透。
